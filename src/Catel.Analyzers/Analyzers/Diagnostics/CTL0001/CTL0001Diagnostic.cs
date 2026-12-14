@@ -1,5 +1,6 @@
 ﻿namespace Catel.Analyzers
 {
+    using System.Linq;
     using Gu.Roslyn.AnalyzerExtensions;
     using Microsoft.CodeAnalysis;
     using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -43,8 +44,7 @@
             var dispatcherServiceType = context.Compilation.GetTypeByMetadataName(KnownSymbols.Catel_MVVM.IDispatcherService.FullName);
             var receiverType = (context.SemanticModel.GetOperation(expression, context.CancellationToken) as IInvocationOperation)?.Instance?.Type;
             if (dispatcherServiceType is null || receiverType is null ||
-                (!SymbolEqualityComparer.Default.Equals(receiverType, dispatcherServiceType) &&
-                 !receiverType.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, dispatcherServiceType))))
+                !IsDispatcherServiceType(receiverType, dispatcherServiceType))
             {
                 return;
             }
@@ -67,6 +67,18 @@
                 Diagnostic.Create(
                     Descriptors.CTL0001_UseDispatcherServiceInvokeTaskAsyncForTasks,
                     expression.GetLocation()));
+        }
+
+        private static bool IsDispatcherServiceType(ITypeSymbol type, INamedTypeSymbol dispatcherServiceType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(type, dispatcherServiceType) ||
+                type.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, dispatcherServiceType)))
+            {
+                return true;
+            }
+
+            return type is ITypeParameterSymbol typeParameter &&
+                   typeParameter.ConstraintTypes.Any(x => IsDispatcherServiceType(x, dispatcherServiceType));
         }
     }
 }
